@@ -18,7 +18,7 @@ app.get("/", (req, res) => {
 
 async function connectToMongoDB() {
   try {
-    await client.connect();
+   // await client.connect();
     const myDB = await client.db("FlavourMind");
     const foods = await myDB.collection("menu");
     const orders = await myDB.collection("orders");
@@ -105,7 +105,169 @@ async function connectToMongoDB() {
         });
       }
     });
+    app.get("/foods", async (req, res) => {
+      try {
+        const {
+          page = 1,
+          limit = 10,
 
+          search = "",
+
+          category,
+
+          status,
+
+          featured,
+
+          todaySpecial,
+
+          minPrice,
+
+          maxPrice,
+
+          minRating,
+
+          maxCalories,
+
+          sortBy = "createdAt",
+
+          order = "desc",
+        } = req.query;
+
+        const query = {};
+
+        // Search
+        if (search) {
+          query.$or = [
+            {
+              name: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+            {
+              description: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+          ];
+        }
+
+        // Category
+        if (category) {
+          query.category = category;
+        }
+
+        // Status
+        if (status) {
+          query.status = status;
+        }
+
+        // Featured
+        if (featured !== undefined) {
+          query.featured = featured === "true";
+        }
+
+        // Today Special
+        if (todaySpecial !== undefined) {
+          query.todaySpecial = todaySpecial === "true";
+        }
+
+        // Price Filter
+        if (minPrice || maxPrice) {
+          query.price = {};
+
+          if (minPrice) {
+            query.price.$gte = Number(minPrice);
+          }
+
+          if (maxPrice) {
+            query.price.$lte = Number(maxPrice);
+          }
+        }
+
+        // Rating
+        if (minRating) {
+          query.rating = {
+            $gte: Number(minRating),
+          };
+        }
+
+        // Calories
+        if (maxCalories) {
+          query.calories = {
+            $lte: Number(maxCalories),
+          };
+        }
+
+        const skip = (Number(page) - 1) * Number(limit);
+
+        const sort = {
+          [sortBy]: order === "asc" ? 1 : -1,
+        };
+
+        const foodsData = await foods
+          .find(query)
+          .sort(sort)
+          .skip(skip)
+          .limit(Number(limit))
+          .toArray();
+        // console.log(foodsData);
+        const total = await foods.countDocuments(query);
+
+        res.status(200).json({
+          success: true,
+          message: "Foods fetched successfully",
+
+          pagination: {
+            total,
+
+            page: Number(page),
+
+            limit: Number(limit),
+
+            totalPages: Math.ceil(total / limit),
+          },
+
+          data: foodsData,
+        });
+      } catch (error) {
+        res.status(500).json({
+          success: false,
+          message: error.message,
+        });
+      }
+    });
+
+    app.get("/foods/:id", async (req, res) => {
+      try {
+        const { id } = req.params;
+
+        const food = await foods.findOne({
+          _id: new ObjectId(id),
+        });
+
+        if (!food) {
+          return res.status(404).json({
+            success: false,
+            message: "Food not found.",
+          });
+        }
+
+        res.status(200).json({
+          success: true,
+          message: "Food fetched successfully.",
+          data: food,
+        });
+      } catch (error) {
+        res.status(500).json({
+          success: false,
+          message: "Failed to fetch food.",
+          data: error.message,
+        });
+      }
+    });
     /* ===========================
         ORDERS API
 =========================== */
@@ -325,170 +487,6 @@ async function connectToMongoDB() {
         res.status(500).json({
           success: false,
           message: "Failed to delete order.",
-          data: error.message,
-        });
-      }
-    });
-
-    app.get("/foods", async (req, res) => {
-      try {
-        const {
-          page = 1,
-          limit = 10,
-
-          search = "",
-
-          category,
-
-          status,
-
-          featured,
-
-          todaySpecial,
-
-          minPrice,
-
-          maxPrice,
-
-          minRating,
-
-          maxCalories,
-
-          sortBy = "createdAt",
-
-          order = "desc",
-        } = req.query;
-
-        const query = {};
-
-        // Search
-        if (search) {
-          query.$or = [
-            {
-              name: {
-                $regex: search,
-                $options: "i",
-              },
-            },
-            {
-              description: {
-                $regex: search,
-                $options: "i",
-              },
-            },
-          ];
-        }
-
-        // Category
-        if (category) {
-          query.category = category;
-        }
-
-        // Status
-        if (status) {
-          query.status = status;
-        }
-
-        // Featured
-        if (featured !== undefined) {
-          query.featured = featured === "true";
-        }
-
-        // Today Special
-        if (todaySpecial !== undefined) {
-          query.todaySpecial = todaySpecial === "true";
-        }
-
-        // Price Filter
-        if (minPrice || maxPrice) {
-          query.price = {};
-
-          if (minPrice) {
-            query.price.$gte = Number(minPrice);
-          }
-
-          if (maxPrice) {
-            query.price.$lte = Number(maxPrice);
-          }
-        }
-
-        // Rating
-        if (minRating) {
-          query.rating = {
-            $gte: Number(minRating),
-          };
-        }
-
-        // Calories
-        if (maxCalories) {
-          query.calories = {
-            $lte: Number(maxCalories),
-          };
-        }
-
-        const skip = (Number(page) - 1) * Number(limit);
-
-        const sort = {
-          [sortBy]: order === "asc" ? 1 : -1,
-        };
-
-        const foodsData = await foods
-          .find(query)
-          .sort(sort)
-          .skip(skip)
-          .limit(Number(limit))
-          .toArray();
-        // console.log(foodsData);
-        const total = await foods.countDocuments(query);
-
-        res.status(200).json({
-          success: true,
-          message: "Foods fetched successfully",
-
-          pagination: {
-            total,
-
-            page: Number(page),
-
-            limit: Number(limit),
-
-            totalPages: Math.ceil(total / limit),
-          },
-
-          data: foodsData,
-        });
-      } catch (error) {
-        res.status(500).json({
-          success: false,
-          message: error.message,
-        });
-      }
-    });
-
-    app.get("/foods/:id", async (req, res) => {
-      try {
-        const { id } = req.params;
-
-        const food = await foods.findOne({
-          _id: new ObjectId(id),
-        });
-
-        if (!food) {
-          return res.status(404).json({
-            success: false,
-            message: "Food not found.",
-          });
-        }
-
-        res.status(200).json({
-          success: true,
-          message: "Food fetched successfully.",
-          data: food,
-        });
-      } catch (error) {
-        res.status(500).json({
-          success: false,
-          message: "Failed to fetch food.",
           data: error.message,
         });
       }
